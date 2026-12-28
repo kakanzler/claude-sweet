@@ -18,9 +18,10 @@ export type Field = (typeof FIELDS)[number]
 export type Report = {
   fields: { name: Field; lines: string[] }[]
   todo: string[]
+  decision: string[]
 }
 
-const HEADING = new RegExp(`^(${FIELDS.join('|')}|To ?Do)[ \\t]*[:：](.*)$`, 'i')
+const HEADING = new RegExp(`^(${FIELDS.join('|')}|To ?Do|Decision)[ \\t]*[:：](.*)$`, 'i')
 
 /** Reads a sweet block; undefined when it is not one. */
 export function parseReport(source: string): Report | undefined {
@@ -46,8 +47,19 @@ export function parseReport(source: string): Report | undefined {
     const lines = found.get(name.toLowerCase()) ?? []
     return lines.length > 0 ? [{ name, lines }] : []
   })
-  const todo = (found.get('todo') ?? []).filter(line => !NONE.test(line))
-  if (fields.length === 0 && todo.length === 0) return undefined
+  const stated = (key: string) =>
+    (found.get(key) ?? []).filter(line => !NONE.test(line))
+  const todo = stated('todo')
+  const decision = stated('decision')
+  if (fields.length + todo.length + decision.length === 0) return undefined
 
-  return { fields, todo }
+  return { fields, todo, decision }
+}
+
+const BLOCK = /^(`{3,})(?:sweet|turn-report)[ \t]*\r?\n([\s\S]*?)^\1[ \t]*$/gm
+
+/** The report a whole reply ends with, if it has one. */
+export function reportIn(answer: string): Report | undefined {
+  const last = [...answer.matchAll(BLOCK)].at(-1)
+  return last === undefined ? undefined : parseReport(last[2] ?? '')
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { FIELDS, parseReport } from './parse'
+import { FIELDS, parseReport, reportIn } from './parse'
 
 const block = (source: string, isClosed = true) =>
   ({
@@ -51,7 +51,7 @@ test('a box with nothing in it is not drawn', async $ => {
 
 test('an open block shows a placeholder', async $ => {
   const ui = await $.ui.mount(block('', false))
-  expect(await ui.find({ type: 'Text', text: /作成中/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Summary…/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -74,4 +74,58 @@ test('the instructions are added last, and only where something draws', async ($
   expect(drawn.sections.map(s => s.id)).toEqual(['intro', 'sweet:format'])
   const headless = await $.prompt.compose({ ...facts, surfaces: [] })
   expect(headless.sections.map(s => s.id)).toEqual(['intro'])
+})
+
+test('a decision gets a box of its own', async $ => {
+  const ui = await $.ui.mount(block('Status: Other\nDecision: A or B? A is safer.'))
+  expect(await ui.find({ type: 'Text', text: /^ Decision $/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /A or B/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the last block of a whole reply is read', () => {
+  const reply = 'Done.\n\n```sweet\nToDo:\n1. old\n```\n\n```sweet\nStatus: Good\nToDo:\n1. new\n```'
+  expect(reportIn(reply)?.todo).toEqual(['1. new'])
+  expect(reportIn('```js\nToDo: x\n```')).toBeUndefined()
+})
+
+const BAND = {
+  plugin: 'sweet',
+  surface: 'terminal',
+  component: 'AbovePrompt',
+  requestId: 'band',
+  props: {
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: false,
+    maxRows: 20,
+    bodyColumns: 80,
+    scroll: { offset: 0, bodyRows: 20 },
+    view: {},
+  },
+} as const
+
+test('open steps are pinned from the next turn until a report clears them', async ($, on) => {
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  const start = () => $.turn.start({ text: 'go', turnId: 't' })
+  const complete = (answer: string) =>
+    $.turn.complete({ answer, durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' })
+  const isPinned = async (text: RegExp) => {
+    const ui = await $.ui.mount(BAND)
+    const found = await ui.find({ type: 'Text', text })
+    await ui.unmount()
+    return found !== undefined
+  }
+
+  await complete('```sweet\nToDo:\n1. a\n2. b\n3. c\n4. d\n```')
+  expect(await isPinned(/1\. a/)).toBe(false)
+  await start()
+  expect(await isPinned(/1\. a/)).toBe(true)
+  expect(await isPinned(/4\. d/)).toBe(false)
+  expect(await isPinned(/\+1/)).toBe(true)
+  await complete('Just an answer.')
+  expect(await isPinned(/1\. a/)).toBe(true)
+  await complete('```sweet\nStatus: Good\n```')
+  expect(await isPinned(/1\. a/)).toBe(false)
 })

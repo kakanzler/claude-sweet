@@ -1,8 +1,9 @@
 {
   "name": "sweet",
-  "version": "0.3.0",
-  "description": "Makes replies easier to take in: ends notable work with a Summary box and a To Do box.",
+  "version": "0.4.0",
+  "description": "Makes replies easier to take in: ends notable work with Summary, To Do and Decision boxes, keeps the open steps in view, and explains a reply again on /sweet.",
   "author": { "name": "kakanzler", "url": "https://github.com/kakanzler" },
   "repository": "https://github.com/kakanzler/claude-sweet",
-  "license": "MIT"
+  "license": "MIT",
+  "types": "./types/index.d.ts"
 }
